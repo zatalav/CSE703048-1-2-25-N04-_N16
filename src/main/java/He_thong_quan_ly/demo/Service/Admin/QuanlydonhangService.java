@@ -1,7 +1,6 @@
 package He_thong_quan_ly.demo.Service.Admin;
 
 import java.text.NumberFormat;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -85,7 +84,7 @@ public class QuanlydonhangService {
     }
 
     @Transactional
-    @CacheEvict(value = { "adminOrderRowsPage", "availableProductsByCoSo", "deliveryOrdersView" }, allEntries = true)
+    @CacheEvict(value = { "adminOrderRowsPage", "availableProductsByCoSo" }, allEntries = true)
     public String taoDonHang(String username, OrderCreateRequest request) {
         if (username == null || username.isBlank()) {
             throw new RuntimeException("Phiên đăng nhập không hợp lệ");
@@ -403,234 +402,8 @@ public class QuanlydonhangService {
         return rows;
     }
 
-    @Cacheable(value = "deliveryOrdersView", key = "'stats-' + #username", condition = "#username != null && !#username.isBlank()")
-    public Map<String, Long> getDeliveryDashboardStats(String username) {
-        NhanVien_module nhanVien = getNhanVienByUsername(username);
-        String nhanvienId = nhanVien == null ? "" : nhanVien.getNhanvienId();
-
-        long confirmed = donhangRepo.countConfirmedCustomerOrdersForDelivery();
-        long delivering = (nhanvienId == null || nhanvienId.isBlank())
-                ? 0L
-                : donhangRepo.countByNhanVienIdAndStatus(nhanvienId, "Đang giao hàng");
-        long completed = (nhanvienId == null || nhanvienId.isBlank())
-                ? 0L
-                : donhangRepo.countByNhanVienIdAndStatus(nhanvienId, "Đã hoàn thành");
-
-        Map<String, Long> stats = new LinkedHashMap<>();
-        stats.put("confirmed", confirmed);
-        stats.put("delivering", delivering);
-        stats.put("completed", completed);
-        return stats;
-    }
-
-    public Map<String, Long> getDeliveryStatusSummary(String username, int year, Integer month) {
-        Map<String, Long> summary = new LinkedHashMap<>();
-        summary.put("delivering", 0L);
-        summary.put("completed", 0L);
-        summary.put("cancelled", 0L);
-        summary.put("other", 0L);
-
-        NhanVien_module nhanVien = getNhanVienByUsername(username);
-        if (nhanVien == null || nhanVien.getNhanvienId() == null || nhanVien.getNhanvienId().isBlank()) {
-            return summary;
-        }
-
-        int safeYear = year > 0 ? year : LocalDate.now().getYear();
-        Integer safeMonth = (month != null && month >= 1 && month <= 12) ? month : null;
-
-        List<Object[]> rows = donhangRepo.countStatusByNhanVienAndPeriod(
-                nhanVien.getNhanvienId(),
-                safeYear,
-                safeMonth);
-
-        for (Object[] row : rows) {
-            if (row == null || row.length < 2) {
-                continue;
-            }
-            String status = row[0] == null ? "" : String.valueOf(row[0]).trim();
-            long value = row[1] instanceof Number ? ((Number) row[1]).longValue() : 0L;
-
-            if ("Đang giao hàng".equalsIgnoreCase(status)) {
-                summary.put("delivering", summary.get("delivering") + value);
-            } else if ("Đã hoàn thành".equalsIgnoreCase(status) || "Thành công".equalsIgnoreCase(status)) {
-                summary.put("completed", summary.get("completed") + value);
-            } else if ("Đã hủy".equalsIgnoreCase(status) || "Da huy".equalsIgnoreCase(status)) {
-                summary.put("cancelled", summary.get("cancelled") + value);
-            } else {
-                summary.put("other", summary.get("other") + value);
-            }
-        }
-
-        return summary;
-    }
-
-    @Cacheable(value = "deliveryOrdersView", key = "'confirmed'")
-    public List<Map<String, String>> getConfirmedOrdersForDelivery() {
-        DateTimeFormatter dateFormatter = DATE_FORMATTER;
-        DateTimeFormatter timeFormatter = TIME_FORMATTER;
-        NumberFormat numberFormat = orderViewMapper.vnNumberFormat();
-
-        List<Map<String, String>> rows = new ArrayList<>();
-        for (DonHang_module dh : donhangRepo.findConfirmedCustomerOrdersForDelivery()) {
-            Map<String, String> row = new LinkedHashMap<>();
-            row.put("code", dh.getDonhang_id());
-            row.put("name", orderViewMapper.resolveName(dh));
-            orderViewMapper.putCustomerContact(row, dh);
-            row.put("total", orderViewMapper.formatTotal(numberFormat, dh.getTong_tien(), " VND"));
-            orderViewMapper.putDateTime(row, dh.getNgay_dat(), dateFormatter, timeFormatter);
-            row.put("status", dh.getTrang_thai() == null ? "" : dh.getTrang_thai());
-            rows.add(row);
-        }
-        return rows;
-    }
-
-    @Cacheable(value = "deliveryOrdersView", key = "'delivering-' + #username", condition = "#username != null && !#username.isBlank()")
-    public List<Map<String, String>> getOrdersInDelivery(String username) {
-        NhanVien_module nhanVien = getNhanVienByUsername(username);
-        if (nhanVien == null) {
-            return new ArrayList<>();
-        }
-
-        DateTimeFormatter dateFormatter = DATE_FORMATTER;
-        DateTimeFormatter timeFormatter = TIME_FORMATTER;
-        NumberFormat numberFormat = orderViewMapper.vnNumberFormat();
-
-        List<Map<String, String>> rows = new ArrayList<>();
-        for (DonHang_module dh : donhangRepo.findByNhanVienIdAndStatusOrderByNgayDatDesc(
-                nhanVien.getNhanvienId(), "Đang giao hàng")) {
-            Map<String, String> row = new LinkedHashMap<>();
-            row.put("code", dh.getDonhang_id());
-            row.put("name", orderViewMapper.resolveName(dh));
-            orderViewMapper.putCustomerContact(row, dh);
-            row.put("total", orderViewMapper.formatTotal(numberFormat, dh.getTong_tien(), " VND"));
-            orderViewMapper.putDateTime(row, dh.getNgay_dat(), dateFormatter, timeFormatter);
-            rows.add(row);
-        }
-
-        return rows;
-    }
-
-    @Cacheable(value = "deliveryOrdersView", key = "'cancelled-' + #username", condition = "#username != null && !#username.isBlank()")
-    public List<Map<String, String>> getCancelledDeliveryOrders(String username) {
-        NhanVien_module nhanVien = getNhanVienByUsername(username);
-        if (nhanVien == null) {
-            return new ArrayList<>();
-        }
-
-        DateTimeFormatter dateFormatter = DATE_FORMATTER;
-        DateTimeFormatter timeFormatter = TIME_FORMATTER;
-        NumberFormat numberFormat = orderViewMapper.vnNumberFormat();
-
-        List<Map<String, String>> rows = new ArrayList<>();
-        for (DonHang_module dh : donhangRepo.findByNhanVienIdAndStatusOrderByNgayDatDesc(
-                nhanVien.getNhanvienId(), "Đã hủy")) {
-            Map<String, String> row = new LinkedHashMap<>();
-            row.put("code", dh.getDonhang_id());
-            row.put("name", orderViewMapper.resolveName(dh));
-            orderViewMapper.putCustomerContact(row, dh);
-            row.put("total", orderViewMapper.formatTotal(numberFormat, dh.getTong_tien(), " VND"));
-            orderViewMapper.putDateTime(row, dh.getNgay_dat(), dateFormatter, timeFormatter);
-            row.put("reason", dh.getLy_do() == null ? "" : dh.getLy_do());
-            rows.add(row);
-        }
-        return rows;
-    }
-
     @Transactional
-    @CacheEvict(value = { "adminOrderRowsPage", "availableProductsByCoSo", "deliveryOrdersView" }, allEntries = true)
-    public void takeOrderForDelivery(String orderId, String username) {
-        NhanVien_module nhanVien = getNhanVienByUsername(username);
-        if (nhanVien == null) {
-            throw new RuntimeException("Không tìm thấy nhân viên vận chuyển");
-        }
-
-        DonHang_module donhang = donhangRepo.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Đơn hàng không tồn tại"));
-
-        if (donhang.getTrang_thai() == null || !"Đã xác nhận".equalsIgnoreCase(donhang.getTrang_thai())) {
-            throw new RuntimeException("Đơn hàng không ở trạng thái đã xác nhận");
-        }
-
-        donhang.setNhanVien(nhanVien);
-        donhang.setTrang_thai("Đang giao hàng");
-        donhangRepo.save(donhang);
-    }
-
-    @Transactional
-    @CacheEvict(value = { "adminOrderRowsPage", "availableProductsByCoSo", "deliveryOrdersView" }, allEntries = true)
-    public void completeDeliveryOrder(String orderId, String username) {
-        NhanVien_module nhanVien = getNhanVienByUsername(username);
-        if (nhanVien == null) {
-            throw new RuntimeException("Không tìm thấy nhân viên vận chuyển");
-        }
-
-        DonHang_module donhang = donhangRepo.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Đơn hàng không tồn tại"));
-
-        if (donhang.getNhanVien() == null
-                || donhang.getNhanVien().getNhanvienId() == null
-                || !donhang.getNhanVien().getNhanvienId().equals(nhanVien.getNhanvienId())) {
-            throw new RuntimeException("Đơn hàng không thuộc nhân viên hiện tại");
-        }
-
-        if (donhang.getTrang_thai() == null || !"Đang giao hàng".equalsIgnoreCase(donhang.getTrang_thai())) {
-            throw new RuntimeException("Đơn hàng không ở trạng thái đang giao hàng");
-        }
-
-        long phiShip = java.util.Optional.ofNullable(donhang.getPhi_ship()).orElse(0L);
-        long thuongGiaoHang = Math.round(phiShip * 2.0 / 3.0);
-        donhang.setThuong_giao_hang(thuongGiaoHang);
-        donhang.setTrang_thai("Đã hoàn thành");
-        donhangRepo.save(donhang);
-    }
-
-    @Transactional
-    @CacheEvict(value = { "adminOrderRowsPage", "availableProductsByCoSo", "deliveryOrdersView" }, allEntries = true)
-    public void cancelDeliveryOrder(String orderId, String reason, String username) {
-        NhanVien_module nhanVien = getNhanVienByUsername(username);
-        if (nhanVien == null) {
-            throw new RuntimeException("Không tìm thấy nhân viên vận chuyển");
-        }
-
-        DonHang_module donhang = donhangRepo.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Đơn hàng không tồn tại"));
-
-        if (donhang.getNhanVien() == null
-                || donhang.getNhanVien().getNhanvienId() == null
-                || !donhang.getNhanVien().getNhanvienId().equals(nhanVien.getNhanvienId())) {
-            throw new RuntimeException("Đơn hàng không thuộc nhân viên hiện tại");
-        }
-
-        if (donhang.getTrang_thai() == null || !"Đang giao hàng".equalsIgnoreCase(donhang.getTrang_thai())) {
-            throw new RuntimeException("Chỉ có thể hủy đơn đang giao hàng");
-        }
-
-        String lyDoHuy = (reason == null || reason.isBlank())
-                ? "Hủy bởi nhân viên giao hàng"
-                : reason.trim();
-        huyDon(orderId, lyDoHuy);
-    }
-
-    public DonHang_module getDeliveryOrderDetail(String orderId, String username) {
-        NhanVien_module nhanVien = getNhanVienByUsername(username);
-        if (nhanVien == null) {
-            throw new RuntimeException("Không tìm thấy nhân viên vận chuyển");
-        }
-
-        DonHang_module donhang = donhangRepo.findById(orderId)
-                .orElseThrow(() -> new RuntimeException("Đơn hàng không tồn tại"));
-
-        if (donhang.getNhanVien() == null
-                || donhang.getNhanVien().getNhanvienId() == null
-                || !donhang.getNhanVien().getNhanvienId().equals(nhanVien.getNhanvienId())) {
-            throw new RuntimeException("Bạn chưa nhận đơn hàng này");
-        }
-
-        return donhang;
-    }
-
-    @Transactional
-    @CacheEvict(value = { "adminOrderRowsPage", "availableProductsByCoSo", "deliveryOrdersView" }, allEntries = true)
+    @CacheEvict(value = { "adminOrderRowsPage", "availableProductsByCoSo" }, allEntries = true)
     public void confirmCustomerOrder(String orderId, String username) {
         DonHang_module donhang = donhangRepo.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("Đơn hàng không tồn tại"));
@@ -671,7 +444,7 @@ public class QuanlydonhangService {
     }
 
     @Transactional
-    @CacheEvict(value = { "adminOrderRowsPage", "availableProductsByCoSo", "deliveryOrdersView" }, allEntries = true)
+    @CacheEvict(value = { "adminOrderRowsPage", "availableProductsByCoSo" }, allEntries = true)
     public DonHang_module huyDon(String orderId, String reason) {
         DonHang_module donhang = donhangRepo.findById(orderId)
                 .orElseThrow(() -> new RuntimeException("Đơn hàng không tồn tại"));
@@ -716,14 +489,6 @@ public class QuanlydonhangService {
             throw new RuntimeException("Nhân viên chưa được gán cơ sở");
         }
         return cosoId;
-    }
-
-    private NhanVien_module getNhanVienByUsername(String username) {
-        if (username == null || username.isBlank()) {
-            return null;
-        }
-        return nhanvienRepo.findByGmail(username)
-                .orElseGet(() -> nhanvienRepo.findById(username).orElse(null));
     }
 
     private String generateDonHangId() {

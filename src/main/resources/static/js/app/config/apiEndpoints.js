@@ -11,8 +11,6 @@ export const API_ENDPOINTS = {
     cartRemove: "/customer/cart/remove",
     cartVouchers: "/customer/cart/vouchers",
     cartApplyVoucher: "/customer/cart/apply-voucher",
-    shippingFee: (customerId) =>
-      `/customer/shipping-fee?customerId=${encodeURIComponent(customerId)}`,
     checkout: "/customer/checkout",
   },
   dashboard: {

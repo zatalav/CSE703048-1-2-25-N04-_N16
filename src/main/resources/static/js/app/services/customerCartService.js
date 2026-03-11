@@ -47,10 +47,6 @@ export async function removeCustomerCartItem(payload) {
   });
 }
 
-export async function getCustomerShippingFee(customerId) {
-  return customerRequest(API_ENDPOINTS.customer.shippingFee(customerId));
-}
-
 export async function checkoutCustomer(payload) {
   return customerRequest(API_ENDPOINTS.customer.checkout, {
     method: "POST",

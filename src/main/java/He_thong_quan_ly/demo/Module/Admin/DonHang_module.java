@@ -66,15 +66,4 @@ public class DonHang_module {
     @Column(name = "trang_thai_thanh_toan")
     private String paymentStatus;
 
-    @Column(name = "phi_ship")
-    private Long Phi_ship;
-
-    @Column(name = "khoang_cach_km")
-    private Double Khoang_cach_km;
-
-    @Column(name = "thuong_giao_hang")
-    private Long Thuong_giao_hang;
-
-    @Column(name = "dia_chi_giao")
-    private String Dia_chi_giao;
 }

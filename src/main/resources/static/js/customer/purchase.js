@@ -2,7 +2,6 @@ import {
   applyCustomerVoucher,
   checkoutCustomer,
   getCustomerCartItems,
-  getCustomerShippingFee,
   getCustomerVouchers,
   updateCustomerCartQty,
 } from "../app/services/customerCartService.js";
@@ -30,8 +29,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const itemCountText = document.getElementById("itemCountText");
   const subtotalAmount = document.getElementById("subtotalAmount");
   const discountAmount = document.getElementById("discountAmount");
-  const shippingAmount = document.getElementById("shippingAmount");
-  const shippingInfo = document.getElementById("shippingInfo");
   const finalTotalAmount = document.getElementById("finalTotalAmount");
   const footerTotal = document.getElementById("footerTotal");
   const voucherSelect = document.getElementById("voucherSelect");
@@ -48,65 +45,16 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let cartItemsData = [];
   let appliedVoucher = null;
-  let shippingFee = 0;
-  let shippingDistanceKm = 0;
-  let shippingNearestBranch = "";
-  let shippingReady = false;
 
   const renderSummary = () => {
     const subtotal = calcSubtotal(cartItemsData);
     const discount = Number(appliedVoucher?.discount || 0);
-    const finalTotal = Math.max(0, subtotal - discount) + shippingFee;
+    const finalTotal = Math.max(0, subtotal - discount);
 
     subtotalAmount.textContent = toCurrency(subtotal);
     discountAmount.textContent = toCurrency(discount);
-    if (shippingAmount) {
-      shippingAmount.textContent = toCurrency(shippingFee);
-    }
-    if (shippingInfo) {
-      if (shippingNearestBranch || shippingDistanceKm > 0) {
-        const distanceText =
-          shippingDistanceKm > 0
-            ? `${shippingDistanceKm.toFixed(2)} km`
-            : "không rõ";
-        const branchText = shippingNearestBranch || "cơ sở gần nhất";
-        shippingInfo.textContent = `Tính từ ${branchText} (${distanceText})`;
-      } else if (shippingReady) {
-        shippingInfo.textContent = "";
-      }
-    }
     finalTotalAmount.textContent = toCurrency(finalTotal);
     footerTotal.textContent = toCurrency(finalTotal);
-  };
-
-  const loadShippingFee = async () => {
-    if (!customerAddress) {
-      shippingFee = 0;
-      shippingReady = false;
-      if (shippingInfo) {
-        shippingInfo.textContent = "Thiếu địa chỉ khách hàng để tính phí ship.";
-      }
-      renderSummary();
-      return;
-    }
-
-    try {
-      const data = await getCustomerShippingFee(customerId);
-      shippingFee = Number(data.shippingFee || 0);
-      shippingDistanceKm = Number(data.distanceKm || 0);
-      shippingNearestBranch = String(data.nearestBranch || "");
-      shippingReady = shippingFee > 0;
-    } catch (error) {
-      const message = error?.message || "Không thể tính phí ship.";
-      shippingFee = 0;
-      shippingDistanceKm = 0;
-      shippingNearestBranch = "";
-      shippingReady = false;
-      if (shippingInfo) {
-        shippingInfo.textContent = message;
-      }
-    }
-    renderSummary();
   };
 
   const renderCart = () => {
@@ -227,11 +175,6 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    if (!shippingReady) {
-      alert("Chưa tính được phí ship. Vui lòng kiểm tra địa chỉ giao hàng.");
-      return;
-    }
-
     const paymentMethod =
       document.querySelector('input[name="paymentMethod"]:checked')?.value ||
       "COD";
@@ -286,6 +229,5 @@ document.addEventListener("DOMContentLoaded", () => {
     })
     .catch(console.error);
 
-  loadShippingFee().catch(console.error);
   loadCart().catch(console.error);
 });

@@ -21,11 +21,6 @@
       "description": "Default Cloudinary upload preset."
     },
     {
-      "name": "google.maps.api.key",
-      "type": "java.lang.String",
-      "description": "Google Maps API key used for shipping distance lookup."
-    },
-    {
       "name": "vnpay.tmn-code",
       "type": "java.lang.String",
       "description": "VNPAY merchant terminal code."

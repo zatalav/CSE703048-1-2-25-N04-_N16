@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import He_thong_quan_ly.demo.Module.Admin.DonHang_module;
 import He_thong_quan_ly.demo.Module.Admin.KhachHang_module;
 import He_thong_quan_ly.demo.Module.Admin.MaGiamGia_module;
-import He_thong_quan_ly.demo.Module.Admin.NhanVien_module;
 import He_thong_quan_ly.demo.Module.Admin.SanPham_module;
 import He_thong_quan_ly.demo.Module.DTO.CartVoucherRequest;
 import He_thong_quan_ly.demo.Module.DTO.CheckoutRequest;
@@ -31,7 +30,6 @@ import He_thong_quan_ly.demo.Repository.bang_phu.DonHangDetailRepository;
 import He_thong_quan_ly.demo.Repository.customer.GioHangDetailRepository;
 import He_thong_quan_ly.demo.Repository.customer.GioHangRepository;
 import He_thong_quan_ly.demo.Service.customer.checkout.CheckoutPricingService;
-import He_thong_quan_ly.demo.Service.customer.checkout.CheckoutShippingService;
 import He_thong_quan_ly.demo.Service.customer.checkout.CheckoutVnpayService;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -45,7 +43,6 @@ public class CustomerCheckoutController {
     private final DonHangDetailRepository donhangDetailRepository;
     private final CheckoutPricingService checkoutPricingService;
     private final CheckoutVnpayService checkoutVnpayService;
-    private final CheckoutShippingService checkoutShippingService;
 
     public CustomerCheckoutController(
             QuanlykhachhangRepository khachhangRepository,
@@ -54,8 +51,7 @@ public class CustomerCheckoutController {
             QuanlydonhangRepository donhangRepository,
             DonHangDetailRepository donhangDetailRepository,
             CheckoutPricingService checkoutPricingService,
-            CheckoutVnpayService checkoutVnpayService,
-            CheckoutShippingService checkoutShippingService) {
+            CheckoutVnpayService checkoutVnpayService) {
         this.khachhangRepository = khachhangRepository;
         this.gioHangRepository = gioHangRepository;
         this.gioHangDetailRepository = gioHangDetailRepository;
@@ -63,7 +59,6 @@ public class CustomerCheckoutController {
         this.donhangDetailRepository = donhangDetailRepository;
         this.checkoutPricingService = checkoutPricingService;
         this.checkoutVnpayService = checkoutVnpayService;
-        this.checkoutShippingService = checkoutShippingService;
     }
 
     @GetMapping("/customer/checkout")
@@ -203,64 +198,6 @@ public class CustomerCheckoutController {
         }
     }
 
-    @GetMapping("/customer/shipping-fee")
-    @ResponseBody
-    public ResponseEntity<?> shippingFee(
-            @RequestParam(value = "address", required = false) String address,
-            @RequestParam(value = "customerId", required = false) String customerId) {
-        String resolvedCustomerId = customerId;
-        if ((resolvedCustomerId == null || resolvedCustomerId.isBlank())) {
-            resolvedCustomerId = getCustomerIdFromAuth();
-        }
-
-        String profileAddress = "";
-        if (resolvedCustomerId != null && !resolvedCustomerId.isBlank()) {
-            KhachHang_module kh = khachhangRepository.findById(resolvedCustomerId).orElse(null);
-            profileAddress = kh == null || kh.getDia_chi() == null ? "" : kh.getDia_chi();
-        }
-
-        try {
-            String deliveryAddress = resolveDeliveryAddress(profileAddress, address);
-            CheckoutShippingService.ShippingResult shipping = checkoutShippingService
-                    .calculateShippingFromNearestBranch(deliveryAddress);
-            return ResponseEntity.ok(Map.of(
-                    "shippingFee", shipping.getShippingFee(),
-                    "distanceKm", shipping.getDistanceKm(),
-                    "nearestBranch", shipping.getNearestBranchName() == null ? "" : shipping.getNearestBranchName()));
-        } catch (RuntimeException ex) {
-            return ResponseEntity.badRequest().body(ex.getMessage());
-        }
-    }
-
-    @GetMapping("/customer/shipping-debug")
-    @ResponseBody
-    public ResponseEntity<?> shippingDebug(
-            @RequestParam(value = "address", required = false) String address,
-            @RequestParam(value = "customerId", required = false) String customerId) {
-        String resolvedCustomerId = customerId;
-        if (resolvedCustomerId == null || resolvedCustomerId.isBlank()) {
-            resolvedCustomerId = getCustomerIdFromAuth();
-        }
-
-        String profileAddress = "";
-        if (resolvedCustomerId != null && !resolvedCustomerId.isBlank()) {
-            KhachHang_module kh = khachhangRepository.findById(resolvedCustomerId).orElse(null);
-            profileAddress = kh == null || kh.getDia_chi() == null ? "" : kh.getDia_chi();
-        }
-
-        try {
-            String destinationAddress = resolveDeliveryAddress(profileAddress, address);
-
-            Map<String, Object> response = checkoutShippingService.buildShippingDiagnostic(destinationAddress);
-            response.put("customerId", resolvedCustomerId == null ? "" : resolvedCustomerId);
-            return ResponseEntity.ok(response);
-        } catch (RuntimeException ex) {
-            return ResponseEntity.badRequest().body(Map.of(
-                    "error", ex.getMessage() == null ? "Không thể debug phí ship" : ex.getMessage(),
-                    "keyConfigured", checkoutShippingService.isGoogleKeyConfigured()));
-        }
-    }
-
     @GetMapping("/customer/vnpay-return")
     public String vnpayReturn(@RequestParam Map<String, String> params) {
         String orderId = params.getOrDefault("vnp_TxnRef", "");
@@ -351,17 +288,6 @@ public class CustomerCheckoutController {
             donhang.setPaymentStatus(onlinePayment ? "CHO_THANH_TOAN" : "CHUA_THANH_TOAN");
             donhang.setGhi_chu(normalizeCustomerNote(request.getCustomerNote()));
 
-            String deliveryAddress = resolveDeliveryAddress(kh.getDia_chi(), request.getAddress());
-            CheckoutShippingService.ShippingResult shippingResult = checkoutShippingService
-                    .calculateShippingFromNearestBranch(deliveryAddress);
-            NhanVien_module assignedNhanVien = checkoutShippingService
-                    .resolveServingNhanVienForBranch(shippingResult.getNearestBranchId());
-            donhang.setNhanVien(assignedNhanVien);
-
-            donhang.setDia_chi_giao(deliveryAddress);
-            donhang.setKhoang_cach_km(shippingResult.getDistanceKm());
-            donhang.setPhi_ship(shippingResult.getShippingFee());
-            donhang.setThuong_giao_hang(Math.round(shippingResult.getShippingFee() * 2.0 / 3.0));
             donhangRepository.save(donhang);
 
             for (var cartItem : cartItems) {
@@ -388,7 +314,7 @@ public class CustomerCheckoutController {
                 productsTotal += unitPrice * qty;
             }
 
-            long total = Math.max(0L, productsTotal - discount) + shippingResult.getShippingFee();
+            long total = Math.max(0L, productsTotal - discount);
             donhang.setTong_tien(total);
             donhangRepository.save(donhang);
 
@@ -437,13 +363,4 @@ public class CustomerCheckoutController {
         return null;
     }
 
-    private String resolveDeliveryAddress(String requestAddress, String profileAddress) {
-        if (requestAddress != null && !requestAddress.isBlank()) {
-            return requestAddress.trim();
-        }
-        if (profileAddress != null && !profileAddress.isBlank()) {
-            return profileAddress.trim();
-        }
-        throw new RuntimeException("Không có địa chỉ giao hàng để tính phí ship");
-    }
 }

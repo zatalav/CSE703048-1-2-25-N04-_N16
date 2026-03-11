@@ -45,7 +45,7 @@ public class SecurityConfig {
                         .requestMatchers("/dashboard", "/admin/**", "/api/dashboard/**")
                         .hasRole("ADMIN")
                         .requestMatchers("/nhanvien/**")
-                        .hasAnyRole("NV", "ADMIN", "GH")
+                        .hasAnyRole("NV", "ADMIN")
                         .requestMatchers("/kho/**")
                         .hasAnyRole("KHO", "ADMIN", "NV")
                         .anyRequest().authenticated())
@@ -114,8 +114,6 @@ public class SecurityConfig {
                 response.sendRedirect(request.getContextPath() + "/dashboard");
             } else if (hasRole(authentication, "ROLE_KHO")) {
                 response.sendRedirect(request.getContextPath() + "/kho/dashboard");
-            } else if (hasRole(authentication, "ROLE_GH")) {
-                response.sendRedirect(request.getContextPath() + "/nhanvien/giaohang");
             } else if (hasRole(authentication, "ROLE_CUSTOMER")) {
                 response.sendRedirect(request.getContextPath() + "/customer/menu?kh=" + authentication.getName());
             } else {
@@ -139,9 +137,6 @@ public class SecurityConfig {
             if (fallback.contains("kho")) {
                 return "ROLE_KHO";
             }
-            if (fallback.contains("giao") || fallback.contains("ship") || fallback.contains("vanchuyen")) {
-                return "ROLE_GH";
-            }
             return "ROLE_NV";
         }
 
@@ -160,12 +155,6 @@ public class SecurityConfig {
                 || normalized.contains("nv kho")
                 || normalized.contains("kho")) {
             return "ROLE_KHO";
-        }
-        if (normalized.contains("van chuyen")
-                || normalized.contains("vận chuyển")
-                || normalized.contains("giao hang")
-                || normalized.contains("giao hàng")) {
-            return "ROLE_GH";
         }
         if (normalized.contains("nv")
                 || normalized.contains("nhan vien")
